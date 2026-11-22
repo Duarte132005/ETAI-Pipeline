@@ -313,3 +313,70 @@ The hardest assumption to find was in the fairness report because cross-validati
 After the selected model's refit, apply the same Adult cleaning and fitted preprocessing to `data/adult_new.csv`. Keep every input row and its original `id`. The export `adult_predictions.csv` should have 2,000 rows in input order and three columns (`id`, `probability`, `prediction`), with class 1 assigned when its probability is at least 0.5.
 
 The prediction export and a full COMPAS rerun are pending verification. Also check that the next Adult run writes its report and scoreboard under `results_adult/`.
+
+
+## Week 10  Missing values and predicting new data
+
+### Pipeline progress
+
+All five runs used COMPAS and the same five stratified cross-validation folds, with shuffling and random state 42. There were **5,771 development rows**, while **1,443 test rows remained locked and were not evaluated**.
+
+Although Optuna tuning also ran, the imputation comparison uses the first **Cross-validation** section of each report, before tuning. These results use the same fixed configuration:
+
+- XGBoost: 300 estimators, learning rate 0.05 and maximum depth 4.
+- Target encoding and robust scaling.
+- VoteSelector with `min_votes=2`.
+- ROC-AUC as the selection metric.
+
+#### Cross-validation results
+
+The following values are the reported means and sample standard deviations across the five folds.
+
+| Numeric imputer | ROC-AUC mean ± SD | Accuracy | F1 |
+|---|---:|---:|---:|
+| Median | 0.721 ± 0.012 | 0.676 | 0.603 |
+| Mean | 0.720 ± 0.014 | 0.676 | 0.609 |
+| KNN | 0.718 ± 0.013 | 0.670 | 0.601 |
+| Iterative | 0.721 ± 0.014 | 0.675 | 0.606 |
+| Random forest | 0.722 ± 0.013 | 0.673 | 0.602 |
+
+The reported mean ROC-AUC values ranged from 0.718 to 0.722. Random-forest imputation had the highest observed mean, while KNN had the lowest.
+
+#### Corrected paired comparisons
+
+We used `corrected_paired_test()` from `src.evaluate` to compare each alternative against median using the corresponding five validation ROC-AUC scores. The validation-to-training ratio within five-fold CV was `1 / (5 - 1) = 0.25`.
+
+**These tests are approximate because the fold scores printed in the reports were rounded to three decimal places.** The p-values are two-sided and unadjusted for multiple comparisons. Positive differences favour the alternative imputer.
+
+| Imputer versus median | Mean ROC-AUC difference | Corrected t | Approximate p-value |
+|---|---:|---:|---:|
+| Mean | −0.0004 | −0.2722 | 0.7990 |
+| KNN | −0.0030 | −1.7541 | 0.1543 |
+| Iterative | +0.0008 | +0.3563 | 0.7396 |
+| Random forest | +0.0012 | +0.5601 | 0.6053 |
+
+None of the comparisons detected a statistically significant difference from median at the 5% level. This does not establish that the imputers are equivalent.
+
+**Retained imputer:** We keep `random_forest`, which achieved the highest observed fixed-parameter mean ROC-AUC (0.722) and was used in the last saved training run. Its estimated gain over median was small (+0.0012) and not statistically significant (approximate p = 0.6053), so we do not claim that it is superior to median.
+
+### Predicting new data
+
+After the final refit on all development rows, `main.py` saved the complete fitted pipeline to `models/model.joblib`. This includes the fitted preprocessing, feature selection and classifier.
+
+
+The command completed successfully and produced **20 prediction rows for 20 input rows**. The input did not require the target column.
+
+The output contains:
+
+| Column | Meaning |
+|---|---|
+| `id` | Identifier of the input row |
+| `probability` | Predicted probability of class 1 |
+| `prediction` | Class 1 when the probability is at least 0.5; otherwise class 0 |
+
+The output contained **4 class-1 predictions and 16 class-0 predictions**. Every prediction followed the 0.5 threshold, and all input IDs from 900001 to 900020 were retained.
+
+The rows with IDs 900015 and 900016 were both retained despite having the same predictor values, confirming that prediction did not deduplicate these inputs.
+
+This verifies the saved-pipeline prediction workflow and row preservation. Prediction accuracy cannot be measured on this example because the input has no target labels.
+

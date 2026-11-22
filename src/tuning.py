@@ -2,25 +2,24 @@
 Hyperparameter tuning with Optuna, and nested cross-validation.
 
 Tuning uses the development set only, and scores every candidate by cross-validation of the
-whole pipeline on the same folds. The best trial's score is the maximum of many noisy scores,
-so it is optimistic; the honest estimate of "tune, then refit" comes from
-`nested_cross_validate`.
+whole pipeline on the same folds, on the selection metric. The best trial's score is the
+maximum of many noisy scores, so it is optimistic; the honest estimate of "tune, then refit"
+comes from `nested_cross_validate`.
 """
 import numpy as np
 import optuna
 import pandas as pd
 from sklearn.base import clone
-from sklearn.metrics import get_scorer
 from sklearn.model_selection import cross_val_score
 
 
-def tune_pipeline(pipeline, X, y, cv, scoring: str, search_space: dict, n_trials: int,
+def tune_pipeline(pipeline, X, y, cv, scorer, search_space: dict, n_trials: int,
                   random_state: int, n_jobs: int = 1):
     """
     Runs an Optuna study (seeded TPE sampler) on (X, y). Each trial draws one value per entry
     of `search_space` (`type`: int / float / categorical; keys are Pipeline parameter names,
     e.g. `model__max_depth`), sets them on a fresh copy of `pipeline`, and returns its mean
-    CV score over `cv`.
+    CV score over `cv` with `scorer` (the selection metric).
 
     Returns (best_pipeline, study): an unfitted copy of `pipeline` with the best trial's
     hyperparameters, and the study with every trial (mean score and fold std).
@@ -38,7 +37,7 @@ def tune_pipeline(pipeline, X, y, cv, scoring: str, search_space: dict, n_trials
                 raise ValueError(f"Unknown search-space type for {name}: {spec['type']}. "
                                  "Options: int, float, categorical")
         candidate = clone(pipeline).set_params(**params)
-        scores = cross_val_score(candidate, X, y, cv=cv, scoring=scoring, n_jobs=n_jobs)
+        scores = cross_val_score(candidate, X, y, cv=cv, scoring=scorer, n_jobs=n_jobs)
         trial.set_user_attr("std", float(scores.std(ddof=1)))
         return scores.mean()
 
@@ -75,7 +74,6 @@ def nested_cross_validate(pipeline, X, y, outer_cv, inner_cv, scorers: dict, sel
                      "gap": train_score - val_scores[selection_metric], **val_scores,
                      "inner_best": study.best_value, **study.best_params})
     return pd.DataFrame(rows), oof_proba
-
 
 
 def tuning_report(study, nested_scores: pd.DataFrame, selection_metric: str, top: int = 5) -> str:

@@ -380,3 +380,75 @@ The rows with IDs 900015 and 900016 were both retained despite having the same p
 
 This verifies the saved-pipeline prediction workflow and row preservation. Prediction accuracy cannot be measured on this example because the input has no target labels.
 
+##  week 11 Anomaly Scores
+
+### Initial Expectation
+
+We expected the anomaly score to provide a small improvement in model
+performance. We also expected the most unusual people to have a higher
+reoffending rate than the rest of the dataset.
+
+### Method
+
+We compared three XGBoost pipelines:
+
+- **None:** baseline without an anomaly score.
+- **Isolation Forest:** adds an Isolation Forest anomaly score.
+- **LOF:** adds a Local Outlier Factor anomaly score.
+
+Each detector was fitted on the training rows of each fold. The
+`anomaly_score` feature was retained in both final refitted models.
+
+
+
+### Model Results
+
+| Method | Untuned CV ROC-AUC | Tuned nested CV ROC-AUC |
+|---|---:|---:|
+| None | 0.721 | 0.726 |
+| Isolation Forest | 0.713 | 0.728 |
+| LOF | 0.717 | 0.725 |
+
+The untuned anomaly-score models performed slightly worse than the
+baseline. After tuning, Isolation Forest was slightly better and LOF
+was slightly worse. The differences were small.
+
+We compared the tuned nested CV results using corrected paired t-tests:
+
+| Comparison | Mean ROC-AUC difference | p-value |
+|---|---:|---:|
+| Isolation Forest vs. baseline | +0.001868 | 0.5518 |
+| LOF vs. baseline | -0.001018 | 0.4790 |
+
+Neither difference was statistically significant at the 0.05 level.
+The tests compare the full tuning procedures, including any changes to
+model and feature-selection parameters.
+
+### Reoffending Among Unusual Observations
+
+We scored the development observations out of fold and compared the
+5% with the highest anomaly scores against the remaining observations.
+
+| Method | Top 5% reoffending rate | Remaining reoffending rate |
+|---|---:|---:|
+| Isolation Forest | 58.82% | 44.35% |
+| LOF | 56.75% | 44.45% |
+
+For both methods, the most unusual group had a higher reoffending rate.
+This is a descriptive association: an anomaly score is not itself a
+probability of reoffending.
+
+### Prediction Check
+
+The prediction script returned **20 rows** for
+`data/compas_new_people.csv`, with an ID, probability and prediction
+for each person.
+
+### Conclusion
+
+Our expectation that the most unusual group would have a higher
+reoffending rate was supported by the development-set analysis.
+
+However, the results did not provide clear evidence that adding an
+anomaly score improved the tuned XGBoost model. The locked test set was
+not used.

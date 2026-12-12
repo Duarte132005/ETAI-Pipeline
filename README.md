@@ -452,3 +452,57 @@ reoffending rate was supported by the development-set analysis.
 However, the results did not provide clear evidence that adding an
 anomaly score improved the tuned XGBoost model. The locked test set was
 not used.
+
+## Week 14 Explaining the model
+
+We explained the final tuned XGBoost model using permutation importance, SHAP and LIME. Feature selection retained only **age** and **priors_count**, out of 10 candidate features.
+
+### Global explanations: which features matter most?
+
+Permutation importance was measured on each fold's validation rows, using a pipeline fitted on that fold's training rows. Global SHAP importance was calculated on 1,000 development rows.
+
+| Rank | Feature | Permutation importance: ROC-AUC drop, mean ± std | Mean absolute SHAP |
+|---|---|---|---|
+| 1 | `priors_count` | 0.1591 ± 0.0112 | 0.1463 |
+| 2 | `age` | 0.0886 ± 0.0116 | 0.1051 |
+| 3 | No meaningful third feature | All remaining columns: 0.0000 | Remaining columns were not retained |
+
+**Both methods agree on the order:** previous offences first, followed by age. There is no meaningful third feature because the final model uses only these two.
+
+The methods measure different things: permutation importance measures how much validation ROC-AUC falls when a column is shuffled, while mean absolute SHAP measures how much a feature moves predicted probabilities relative to the background.
+
+The SHAP beeswarm shows that more previous offences generally increase the predicted probability of reoffending, while greater age generally decreases it. These explain the model's behaviour and do not establish causal effects.
+
+![Global feature rankings](results/explain_20261212_191822/rankings.png)
+
+### Local explanations: person 9783 — high probability
+
+Person **9783** is **23 years old** and has **6 previous offences**. Their predicted probability of reoffending is **76.2%**.
+
+SHAP starts from a background probability of approximately **46.0%**. Previous offences add approximately **19.2 percentage points**, and age adds **10.9 percentage points**, bringing the prediction to approximately 76.2%, allowing for rounding.
+
+In plain words, the model assigns this person a higher probability because they are young and have several previous offences.
+
+LIME agrees on the two main reasons: `priors_count > 4` and `age <= 25` both increase its local prediction. Its fidelity **R² is 0.76**, indicating a reasonably good approximation over the sampled neighbourhood. However, LIME predicts approximately **90%** for this person, compared with the actual model's **76.2%**. We therefore trust the main directions more than the exact LIME weights.
+
+![Explanation of person 9783](results/explain_20261212_191822/person_9783.png)
+
+### Local explanations: person 2656 — low probability
+
+Person **2656** is **58 years old** and has **1 previous offence**. Their predicted probability of reoffending is **18.7%**.
+
+SHAP starts from approximately **46.0%**. Age reduces the prediction by **16.9 percentage points**, and the previous-offence count reduces it by **10.4 percentage points**, giving **18.7%**.
+
+In plain words, the model assigns this person a lower probability because they are older and have few previous offences.
+
+LIME agrees that `age > 42` and `0 < priors_count <= 2` lower the prediction. Its prediction for this person is approximately **19%**, close to the actual model. However, its fidelity **R² is only 0.26**, so the local linear model describes the surrounding predictions poorly. Agreement at this single point does not make the overall explanation reliable.
+
+![Explanation of person 2656](results/explain_20261212_191822/person_2656.png)
+
+### Do SHAP and LIME agree?
+
+Both methods identify age and previous offences as the main reasons for both predictions, with matching directions.
+
+Their numerical contributions differ because SHAP explains the difference from a background prediction, whereas LIME fits an approximate linear model around each person. LIME also assigns small weights to some columns excluded from the final model. These are artefacts of the local approximation, rather than evidence that the final model uses those columns.
+
+LIME provides a more credible supporting explanation for person 9783 than for person 2656. For both people, SHAP directly accounts for the model's predicted probability.

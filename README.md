@@ -473,7 +473,6 @@ The methods measure different things: permutation importance measures how much v
 
 The SHAP beeswarm shows that more previous offences generally increase the predicted probability of reoffending, while greater age generally decreases it. These explain the model's behaviour and do not establish causal effects.
 
-![Global feature rankings](results/explain_20261212_191822/rankings.png)
 
 ### Local explanations: person 9783 — high probability
 
@@ -485,7 +484,6 @@ In plain words, the model assigns this person a higher probability because they 
 
 LIME agrees on the two main reasons: `priors_count > 4` and `age <= 25` both increase its local prediction. Its fidelity **R² is 0.76**, indicating a reasonably good approximation over the sampled neighbourhood. However, LIME predicts approximately **90%** for this person, compared with the actual model's **76.2%**. We therefore trust the main directions more than the exact LIME weights.
 
-![Explanation of person 9783](results/explain_20261212_191822/person_9783.png)
 
 ### Local explanations: person 2656 — low probability
 
@@ -497,7 +495,6 @@ In plain words, the model assigns this person a lower probability because they a
 
 LIME agrees that `age > 42` and `0 < priors_count <= 2` lower the prediction. Its prediction for this person is approximately **19%**, close to the actual model. However, its fidelity **R² is only 0.26**, so the local linear model describes the surrounding predictions poorly. Agreement at this single point does not make the overall explanation reliable.
 
-![Explanation of person 2656](results/explain_20261212_191822/person_2656.png)
 
 ### Do SHAP and LIME agree?
 
